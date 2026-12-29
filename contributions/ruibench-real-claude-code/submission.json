@@ -4,7 +4,7 @@
   "title": "RUIBench real-robot runs: Claude Code driving a Franka through 13 robot-use interfaces",
   "summary": "Claude Code (claude-opus-5-5, high reasoning effort) controls a real Franka Panda over MCP through each of RUIBench's 13 robot-use interfaces, on five tasks: egg hunt, build the house, shape sorter, Simon says and domino run, all easy at seed 15. The operator judged every run at the robot. The set holds the successful runs and the failed runs that made goal-directed progress, each labelled with its tier. Each row is one run with the interface's tools, the agent's tool calls and programs, and the tool results with the camera pictures it saw.",
   "benchmark_id": "custom_ruibench",
-  "contribution_type": "public_dataset_conversion",
+  "contribution_type": "new_dataset",
   "source_track": "native_agentic",
   "cot_source": "native",
   "dataset_split": "eval",
@@ -36,6 +36,7 @@
     }
   ],
   "hf_dataset_id": "aaroncaozj/RUIBench-ShareRUA-Real-ClaudeCode",
+  "hf_revision": "9abd798ccca455827db2637fa6dc0b4d3937519f",
   "source_dataset_url": "https://huggingface.co/datasets/aaroncaozj/ruibench-real-video",
   "paper_url": "https://arxiv.org/abs/2611.31115",
   "code_url": "https://github.com/showlab/RUIBench",
@@ -66,5 +67,6 @@
     "source_dataset_name": "aaroncaozj/ruibench-real-video",
     "notes": "Each row is one run from aaroncaozj/ruibench-real-video. This agent ran each of the five tasks once per interface, 65 runs; the set holds its successful runs and the failed runs that made goal-directed progress, such as blocks picked and placed or Simon calls answered, each labelled with its tier. The label is the operator's verdict at the robot, which has no automatic scorer. The prompt given to the agent is the first user message. Pictures are the ones the model received, stored as JPEG. Tool names are RUIKit's own, without the client's mcp__ruibench__ prefix; tools holds the tool definitions of the ruibench MCP server (RUIKit v2.5.1) for the interface. In the build-the-house run on the joint interface the dark-green distractor plank is not on the mat, so the agent sees one block fewer than in the other build-the-house runs; its layout_id marks this. A turn's pictures come in the order the tools returned them (an agent's show() calls, then the frames pushed after its moves), not in the contract's camera order; each picture is followed by its own label, [frame_id] camera WxH, which names its camera (also in the file name). All runs of a task share one physical setup at seed 15, one run per interface."
   },
-  "hf_revision": "2e9ca3924650ff0933890dbc2d3af8763965872b"
+  "updated_at": "2026-12-27",
+  "initial_episodes": 59
 }
