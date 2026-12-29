@@ -2,7 +2,7 @@
   "schema_version": "sharerua.validation.v1",
   "status": "PASS",
   "storage_format": "parquet",
-  "validated_at": "2026-12-28T13:06:56Z",
+  "validated_at": "2026-12-29T05:32:33Z",
   "stats": {
     "episodes": 1723,
     "unique_physical_episodes": 1723,
@@ -20,8 +20,8 @@
     "tool_call_turns": 0,
     "total_tool_calls": 0,
     "tool_response_messages": 0,
-    "turns_with_think_rationale": 0,
-    "avg_rationale_words": 0.0,
+    "turns_with_think_rationale": 15507,
+    "avg_rationale_words": 85.8,
     "json_structured_action_turns": 15507,
     "unique_tasks": 406,
     "unique_layouts": 406,
@@ -59,9 +59,9 @@
     "avg_images_per_episode": 18.0
   },
   "hashes": {
-    "rollouts_jsonl_sha256": "3a70e841715ed36cc8c7043366a2b7e219448d2b088ae9e0ef697e8073d181b0",
+    "rollouts_jsonl_sha256": "ea3d3833a09367c4ee2af5f8fae7a03f901cb43362f8b31df533e46410c3e5c8",
     "contract_json_sha256": "1c56cffe52c21aa01a9666bb529ea1d56d35224162a0dfef150b75c36e289d53",
-    "submission_json_sha256": "433dee1b741e5266ed08e5796d311910767fcededf961b124e79763971e98588"
+    "submission_json_sha256": "dbf7cd7ae1f54234857cf73badcebfc14d96e619722a1597a82413efc0569f6e"
   },
   "checks": {
     "chat_roles_and_boundaries": true,
@@ -76,7 +76,7 @@
   "errors": [],
   "error_count": 0,
   "warnings": [
-    "rollouts.jsonl: legacy loose frames/ layout references 31,014 image files (>20,000); Hugging Face Hub truncates file listings above 100k files and slows cloning\u2014repacking into Parquet shards (`pack_submission.py --format parquet`) is strongly recommended"
+    "rollouts.jsonl: legacy loose frames/ layout references 31,014 image files (>20,000); Hugging Face Hub truncates file listings above 100k files and slows cloning—repacking into Parquet shards (`pack_submission.py --format parquet`) is strongly recommended"
   ],
   "warning_count": 1,
   "validation_scope": "full",
@@ -86,16 +86,16 @@
       "split": "train",
       "episodes": 1563,
       "images": 28134,
-      "size_bytes": 190227722,
-      "sha256": "5a331711a5751679fe47583b39e2296fba879e9a7268d184784f6679be1996d1"
+      "size_bytes": 191392353,
+      "sha256": "893cce5ff81447c4cb572ba38a0be270f34076d8db8904e83acdd4cbabb8be7b"
     },
     {
       "path": "data/eval-00000-of-00001.parquet",
       "split": "eval",
       "episodes": 160,
       "images": 2880,
-      "size_bytes": 19581985,
-      "sha256": "ecab7a02bf3aa0e33d1883112d9d6ca9e14e701857dc2f5fdaabc6347bf17577"
+      "size_bytes": 19707381,
+      "sha256": "54db1218f6676342785b4c7c440f0d90bd34a4d6c83995a19dd5db4dde457036"
     }
   ]
 }
