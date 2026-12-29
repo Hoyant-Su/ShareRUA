@@ -20,7 +20,14 @@ if str(REPO_ROOT) not in sys.path:
 from portal.scripts.registry import load_registry, load_verified_registry, registry_exists
 from portal.scripts.verify_content import verify_hf_content
 from datakit.scripts.build_review import REVIEW_PAYLOAD_RE
-from datakit.scripts.validate import LEAKAGE_PATTERNS, hf_preview_download_url, hf_preview_filename, validate_contract, validate_submission
+from datakit.scripts.validate import (
+    LEGACY_OFFLINE_DIRECT_ACTION_SLUGS,
+    LEAKAGE_PATTERNS,
+    hf_preview_download_url,
+    hf_preview_filename,
+    validate_contract,
+    validate_submission,
+)
 
 MAX_CONTRIB_DIR_BYTES = 1 * 1024 * 1024  # 1 MiB guardrail for Git repo health
 PREVIEW_HTML_WARN_BYTES = 8 * 1024 * 1024  # 8 MiB soft warning for offline preview HTML
@@ -541,6 +548,45 @@ def audit_contribution(
     validation_scope = str(
         report.get("validation_scope") or ("sample_verified" if storage_format == "custom_adapter" else "full")
     )
+    legacy_offline_direct_slugs = LEGACY_OFFLINE_DIRECT_ACTION_SLUGS
+    dmeta_scope = submission.get("dataset_meta") if isinstance(submission.get("dataset_meta"), dict) else {}
+    exec_paradigm_scope = str(
+        dmeta_scope.get("execution_paradigm") or contract.get("execution_paradigm") or "direct_action"
+    ).strip()
+    source_track_scope = str(submission.get("source_track") or "").strip()
+    cot_source_scope = str(submission.get("cot_source") or "none").strip()
+    is_raw_offline_vla = (
+        not is_example
+        and source_track_scope == "offline_demo_converted"
+        and cot_source_scope == "none"
+        and exec_paradigm_scope in {"", "direct_action"}
+    )
+    if is_raw_offline_vla:
+        if contrib_dir.name in legacy_offline_direct_slugs:
+            rua_scope_status = "LEGACY_GRANDFATHERED"
+            rua_scope_summary = "⚠️ Legacy action-only offline demo (grandfathered pre-policy)"
+        else:
+            rua_scope_status = "REJECTED_RAW_VLA"
+            rua_scope_summary = "❌ Raw action-only VLA/teleop demo (rejected — requires keyframe CoT relabeling or native_agentic rollouts)"
+            if storage_format == "custom_adapter":
+                errors.append(
+                    "Custom + Adapter (zero re-upload) is only for upstream Hugging Face repos that already host native RUA / agentic "
+                    "trajectories (tool-calling, code-as-policy, CLI agent, or multi-turn reasoning), not raw VLA / LeRobot demonstration repos. "
+                    "Please relabel keyframes with grounded visual reasoning (cot_source='retrospective_synthetic', see datakit/skills/3-keyframe-rationale/SKILL.md) "
+                    "and publish the relabeled RUA dataset as Parquet Standard."
+                )
+            elif not any("not raw action-only VLA/teleop demos" in e for e in errors):
+                errors.append(
+                    "ShareRUA collects multi-turn Robot-Use Agent (RUA) trajectories, not raw action-only VLA/teleop demos. "
+                    "Offline demonstrations (source_track='offline_demo_converted') must include keyframe relabeling with grounded visual reasoning "
+                    "(cot_source='retrospective_synthetic', see datakit/skills/3-keyframe-rationale/SKILL.md), or come from native closed-loop agentic rollouts (source_track='native_agentic')."
+                )
+    elif source_track_scope == "native_agentic":
+        rua_scope_status = "PASS_NATIVE_AGENTIC"
+        rua_scope_summary = f"✅ Native Agentic RUA (`{exec_paradigm_scope}`, `cot_source={cot_source_scope}`)"
+    else:
+        rua_scope_status = "PASS_OFFLINE_COT"
+        rua_scope_summary = f"✅ Offline Relabeled RUA (`{exec_paradigm_scope}`, `cot_source={cot_source_scope}`)"
     if storage_format == "custom_adapter":
         adapter_name = str(report.get("adapter_script") or "converter.py")
         if not (contrib_dir / adapter_name).exists():
@@ -697,6 +743,7 @@ def audit_contribution(
         "size_mib": round(total_bytes / (1024 * 1024), 3),
         "reported_episodes": report.get("stats", {}).get("episodes", 0),
         "reported_supervised_turns": report.get("stats", {}).get("supervised_turns", 0),
+        "rua_scope_check": {"status": rua_scope_status, "summary": rua_scope_summary},
         "coexistence_and_quota": coexistence_check,
         "review_html": review_summary,
         "hf_remote_verification": hf_check,
@@ -724,6 +771,9 @@ def format_audit_markdown(audit: dict[str, Any]) -> str:
         f"- **Benchmark**: `{audit.get('benchmark_id')}` · **Track**: `{audit.get('source_track')}` · **Type**: `{audit.get('contribution_type')}` · **Split**: `{audit.get('dataset_split', '-')}` · **Format Tier**: `{fmt_label}`",
         f"- **Contributor HF Repo**: [`{hf_id}`](https://huggingface.co/datasets/{hf_id})",
     ]
+    rua_scope = audit.get("rua_scope_check") or {}
+    if rua_scope.get("summary"):
+        lines.append(f"- **RUA Scope Check**: {rua_scope['summary']}")
     if audit.get("outcome_tier"):
         ot_counts = audit.get("outcome_tier_counts") or {}
         ot_detail = ""

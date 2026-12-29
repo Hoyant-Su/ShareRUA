@@ -57,16 +57,18 @@ To unpack a downloaded Parquet repo back into local `rollouts.jsonl` + `frames/`
 python3 datakit/scripts/unpack_parquet.py /path/to/hf_repo --out /path/to/unpacked
 ```
 
-*(Format tiers: `Parquet Standard` via `pack_submission.py` is strongly recommended; small or existing `rollouts.jsonl + frames/` repos remain accepted via `--format legacy_jsonl`; and existing custom-format Hugging Face repos that cannot be re-uploaded can be indexed via `--format custom_adapter` with `contract.json`, a reproducible `converter.py`, and a 3-5 episode verified sample preview. See [submission.md](submission.md#2-format-tiers--what-goes-where).)*
+*(Format tiers: `Parquet Standard` via `pack_submission.py` is strongly recommended; small or existing `rollouts.jsonl + frames/` repos remain accepted via `--format legacy_jsonl`; and existing custom-format Hugging Face repos that **already host native RUA / agentic trajectories** can be indexed with zero re-upload via `--format custom_adapter` with `contract.json`, a reproducible `converter.py`, and a 3-5 episode verified sample preview. Do not use `custom_adapter` to wrap raw action-only VLA / LeRobot demonstration repos. See [submission.md](submission.md#2-format-tiers--what-goes-where).)*
 
 ---
 
 ## 2. Source Tracks (`source_track`)
 
+ShareRUA focuses on **multi-turn Robot-Use Agent (RUA) trajectories** (native closed-loop agent rollouts, or offline robot demonstrations relabeled at keyframes with grounded visual reasoning). Raw action-only VLA / teleop conversions (`offline_demo_converted` + `cot_source: "none"` + `direct_action`) are rejected by `validate.py` and `audit_pr.py`.
+
 | `source_track` | When to use | Reasoning (`<think>`) rule |
 | --- | --- | --- |
 | `native_agentic` | Closed-loop policy/agent rollouts (simulation harnesses, evaluation or RL rollouts, tool-calling / code-execution episodes) where the agent observed, acted, and received real execution feedback. | Preserve the **exact reasoning and tool calls produced at decision time** (`cot_source: "native"` or `"none"`). Never rewrite failed guesses as hindsight wisdom. |
-| `offline_demo_converted` | Teleoperation or human/scripted demonstrations (LeRobot v2.1/v3.0, HDF5, RLDS, custom folders) converted into decision turns. | Either omit reasoning (`cot_source: "none"`) or attach grounded keyframe rationales (`cot_source: "retrospective_synthetic"`, see [`skills/3-keyframe-rationale`](../skills/3-keyframe-rationale/SKILL.md)). |
+| `offline_demo_converted` | Teleoperation or human/scripted demonstrations (LeRobot v2.1/v3.0, HDF5, RLDS, custom folders) relabeled into multi-turn RUA trajectories. | **Required for `direct_action`**: select manipulation keyframes and attach grounded visual rationales (`cot_source: "retrospective_synthetic"` with real `<think>` / `reasoning_content`, see [`skills/3-keyframe-rationale`](../skills/3-keyframe-rationale/SKILL.md)). Raw action-only VLA chunk exports (`cot_source: "none"`) are not accepted. |
 
 ---
 

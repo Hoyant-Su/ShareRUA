@@ -2809,6 +2809,97 @@ class ShareRUATestSuite(unittest.TestCase):
             self.assertEqual(orgs["Core Lab"]["member_count"], 3)
             self.assertEqual([p["name"] for p in orgs["Core Lab"]["people"]], ["Alice", "Bob", "Carol"])
 
+    def test_raw_offline_vla_rejected_and_rua_scope_shown(self) -> None:
+        from datakit.scripts.validate import file_sha256
+        from portal.scripts.audit_pr import audit_contribution, format_audit_markdown
+
+        with tempfile.TemporaryDirectory(prefix="sharerua_test_rua_scope_") as td:
+            td_p = Path(td)
+
+            # 1. Raw action-only offline VLA (offline_demo_converted + cot_source=none + direct_action) fails validate_dataset
+            raw_vla_dir = self._clone_example(
+                td_p,
+                "raw_vla_none",
+                {
+                    "is_example": False,
+                    "source_track": "offline_demo_converted",
+                    "cot_source": "none",
+                    "dataset_meta": {
+                        "data_origin": "public_dataset_conversion",
+                        "rollout_method": "lerobot_chunks",
+                        "cot_pattern": "none_direct_action",
+                        "execution_paradigm": "direct_action",
+                    },
+                },
+            )
+            rep_raw = validate_dataset(raw_vla_dir, write_report=False)
+            self.assertEqual(rep_raw["status"], "FAIL")
+            self.assertTrue(any("not raw action-only VLA/teleop demos" in e for e in rep_raw["errors"]))
+
+            # 2. Spoofed retrospective_synthetic with 0 actual <think> turns also fails validate_dataset
+            def _strip_think(_i, row):
+                for m in row["messages"]:
+                    if m["role"] == "assistant" and isinstance(m.get("content"), str):
+                        m["content"] = '{"actions": [[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]]}'
+                        m.pop("reasoning_content", None)
+                return row
+
+            spoof_dir = self._clone_example(
+                td_p,
+                "spoof_cot",
+                {
+                    "is_example": False,
+                    "source_track": "offline_demo_converted",
+                    "cot_source": "retrospective_synthetic",
+                },
+                _strip_think,
+            )
+            rep_spoof = validate_dataset(spoof_dir, write_report=False)
+            self.assertEqual(rep_spoof["status"], "FAIL")
+            self.assertTrue(any("contains 0 assistant turns with <think>" in e for e in rep_spoof["errors"]))
+
+            # 3. Native agentic with cot_source=none still passes validate_dataset cleanly
+            native_dir = self._clone_example(
+                td_p,
+                "native_ok",
+                {
+                    "is_example": False,
+                    "source_track": "native_agentic",
+                    "cot_source": "none",
+                    "dataset_meta": {
+                        "data_origin": "evaluation_rollout",
+                        "rollout_method": "native_policy",
+                        "cot_pattern": "none_direct_action",
+                        "execution_paradigm": "direct_action",
+                    },
+                },
+            )
+            rep_native = validate_dataset(native_dir, write_report=False)
+            self.assertEqual(rep_native["status"], "PASS")
+
+            # 4. audit_contribution blocks a Custom + Adapter wrapper around raw offline VLA and prints RUA Scope Check
+            adapter_dir = td_p / "raw_lerobot_adapter"
+            adapter_dir.mkdir()
+            sub = json.loads((raw_vla_dir / "submission.json").read_text(encoding="utf-8"))
+            sub["slug"] = "raw_lerobot_adapter"
+            sub["hf_dataset_id"] = "someone/raw-lerobot-vla"
+            (adapter_dir / "submission.json").write_text(json.dumps(sub), encoding="utf-8")
+            (adapter_dir / "contract.json").write_text((raw_vla_dir / "contract.json").read_text(encoding="utf-8"), encoding="utf-8")
+            (adapter_dir / "converter.py").write_text("# sample adapter\n", encoding="utf-8")
+            fake_rep = validate_dataset(native_dir, write_report=False)
+            fake_rep["storage_format"] = "custom_adapter"
+            fake_rep["validation_scope"] = "sample_verified"
+            fake_rep["hashes"]["submission_json_sha256"] = file_sha256(adapter_dir / "submission.json")
+            fake_rep["hashes"]["contract_json_sha256"] = file_sha256(adapter_dir / "contract.json")
+            (adapter_dir / "validation_report.json").write_text(json.dumps(fake_rep), encoding="utf-8")
+
+            audit = audit_contribution(adapter_dir, REPO_ROOT, verify_hf=False)
+            self.assertEqual(audit["status"], "FAIL")
+            self.assertEqual(audit["rua_scope_check"]["status"], "REJECTED_RAW_VLA")
+            self.assertTrue(any("Custom + Adapter (zero re-upload) is only for upstream" in e for e in audit["errors"]))
+            md = format_audit_markdown(audit)
+            self.assertIn("**RUA Scope Check**: ❌ Raw action-only VLA/teleop demo", md)
+
 
 if __name__ == "__main__":
     unittest.main()

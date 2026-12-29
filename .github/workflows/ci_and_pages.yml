@@ -150,6 +150,25 @@ jobs:
             } else {
               await github.rest.issues.createComment({ owner, repo, issue_number, body });
             }
+      - name: Prepare tiny audit summary payload for fork PR comment fallback
+        if: always() && github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          if [ -s /tmp/sharerua_pr_audit.md ]; then
+            mkdir -p /tmp/pr_audit_comment
+            printf '%s\n' "${{ github.event.pull_request.number }}" > /tmp/pr_audit_comment/pr_number.txt
+            printf '%s\n' "${{ github.event.pull_request.head.sha }}" > /tmp/pr_audit_comment/head_sha.txt
+            cp /tmp/sharerua_pr_audit.md /tmp/pr_audit_comment/audit.md
+          fi
+      - name: Upload tiny audit comment payload (for fork PR comment workflow)
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-audit-comment
+          path: /tmp/pr_audit_comment/
+          if-no-files-found: ignore
+          retention-days: 1
       - name: Sync the audited portal to the private Hugging Face Space
         if: github.repository == 'rua-index/ShareRUA' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:

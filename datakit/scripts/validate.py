@@ -103,6 +103,15 @@ HOST_PATH_LEAK_RE = re.compile(
     r"|(?:^|[\s\"'(=/])\.(?:codex|claude|agents)/)"
 )
 LOOSE_FRAMES_WARN_THRESHOLD = 20_000
+LEGACY_OFFLINE_DIRECT_ACTION_SLUGS = frozenset(
+    {
+        "metaworld-mt50-sawyer-chunks",
+        "robodojo-cross-embodiment-franka-demos",
+        "robodojo-failure-recovery-demos",
+        "robodojo-fluid-granular-manipulation-demos",
+        "rua-scope-robodojo-fast-rua",
+    }
+)
 PYTHON_FENCE_RE = re.compile(r"```(?:python|py)\b", re.IGNORECASE)
 JSON_OBJ_SNIPPET_RE = re.compile(r'\{[^{}]*"[^"]+"\s*:[^{}]*\}')
 EEF_STATE_HINTS = (
@@ -364,7 +373,12 @@ def validate_contract(contract: dict[str, Any], errors: list[str], warnings: lis
     return camera_ids
 
 
-def validate_submission(submission: dict[str, Any], errors: list[str], warnings: list[str]) -> None:
+def validate_submission(
+    submission: dict[str, Any],
+    errors: list[str],
+    warnings: list[str],
+    contract: dict[str, Any] | None = None,
+) -> None:
     if submission.get("schema_version") != "sharerua.submission.v1":
         errors.append("submission.json: schema_version must be 'sharerua.submission.v1'")
     slug = submission.get("slug", "")
@@ -402,6 +416,20 @@ def validate_submission(submission: dict[str, Any], errors: list[str], warnings:
         errors.append("submission.json: source_track must be 'native_agentic' or 'offline_demo_converted'")
     if submission.get("cot_source") not in {"native", "retrospective_synthetic", "none"}:
         errors.append("submission.json: cot_source must be 'native', 'retrospective_synthetic', or 'none'")
+    if not submission.get("is_example", False) and str(submission.get("slug") or "") not in LEGACY_OFFLINE_DIRECT_ACTION_SLUGS:
+        _sub_dmeta = submission.get("dataset_meta") if isinstance(submission.get("dataset_meta"), dict) else {}
+        _contract_obj = contract if isinstance(contract, dict) else {}
+        _exec_paradigm = str(_sub_dmeta.get("execution_paradigm") or _contract_obj.get("execution_paradigm") or "direct_action").strip()
+        if (
+            submission.get("source_track") == "offline_demo_converted"
+            and submission.get("cot_source") == "none"
+            and _exec_paradigm in {"", "direct_action"}
+        ):
+            errors.append(
+                "submission.json: ShareRUA collects multi-turn Robot-Use Agent (RUA) trajectories, not raw action-only VLA/teleop demos. "
+                "Offline demonstrations (source_track='offline_demo_converted') must include keyframe relabeling with grounded visual reasoning "
+                "(cot_source='retrospective_synthetic', see datakit/skills/3-keyframe-rationale/SKILL.md), or come from native closed-loop agentic rollouts (source_track='native_agentic')."
+            )
     contributors = submission.get("contributors")
     if not isinstance(contributors, list) or not contributors or not all(
         isinstance(c, dict) and c.get("name") for c in contributors
@@ -590,7 +618,7 @@ def validate_dataset(
     else:
         try:
             submission = json.loads(submission_path.read_text(encoding="utf-8"))
-            validate_submission(submission, errors, warnings)
+            validate_submission(submission, errors, warnings, contract=contract)
         except json.JSONDecodeError as exc:
             errors.append(f"submission.json: invalid JSON ({exc})")
 
@@ -1185,6 +1213,22 @@ def validate_dataset(
                     "and slows cloning—repacking into Parquet shards (`pack_submission.py --format parquet`) is strongly recommended"
                 )
             if is_converted_data and not submission.get("is_example", False):
+                _exec_paradigm_c = str(
+                    (submission.get("dataset_meta") or {}).get("execution_paradigm")
+                    or contract.get("execution_paradigm")
+                    or "direct_action"
+                ).strip()
+                if (
+                    is_offline_demo
+                    and submission.get("cot_source") == "retrospective_synthetic"
+                    and rationale_turns_count == 0
+                    and _exec_paradigm_c in {"", "direct_action"}
+                ):
+                    errors.append(
+                        "rollouts.jsonl: source_track='offline_demo_converted' declares cot_source='retrospective_synthetic' "
+                        "but contains 0 assistant turns with <think> or reasoning_content; attach grounded keyframe rationales "
+                        "(see datakit/skills/3-keyframe-rationale/SKILL.md) before sharing"
+                    )
                 if observation_turns_with_state == 0:
                     warnings.append(
                         "rollouts.jsonl: converted trajectories contain 0 observation turns with serialized state; "
